@@ -1,0 +1,19 @@
+# Deployment notes
+This export is suitable for uploading to a new public GitHub repository. No credentials, internal Git history or user records are included. The Sites project ID is a placeholder; use the live Roomistry project for the hosted demo, or configure your own Sites deployment and D1 binding. For another host, implement and verify independently trusted identity authentication; do not trust user-supplied auth headers. See README for tests and research sources.
+
+
+## Identity verification update
+The government-ID selection and demo are fully implemented. Live provider integration is disabled by default. See README and .env.example for required provider account, credentials, document-specific workflows and privacy review. Never use real IDs in the demo. Apply both SQL migrations in order. Run node scripts/test-verification.mjs (mock provider).
+
+
+## Firebase and bug-fix update
+Run npm test to execute the regression and Firebase mock contract suites. Follow FIREBASE_SETUP.md to configure a dedicated Firebase project and secure hosting secrets. Leave ROOMISTRY_BACKEND=d1 until Firebase is ready. Existing D1 data and accounts are not migrated or linked automatically. Apply all three migrations for D1.
+
+## Final pre-deployment checkpoint (17 December 2026)
+This source contains the local verified-code updates after the previous public version. The public Site has NOT been redeployed in this checkpoint. Apply all five SQL migrations in filename order when using D1; the added grants and environment-proof tables/columns are needed by the new Worker. See KYC_SETUP.md, FIREBASE_SETUP.md and CALL_SETUP.md for activation. Build and all automated smoke/contract suites passed with mock credentials/services. Actual Firebase, provider and relay accounts are not configured. Browser test confirmed offer/answer exchange and duplicate invitation handling but did not establish media; real two-device acceptance remains required. Never publish credentials. The separate GitHub and deployment step is pending.
+
+## Firebase console provision and secure local verification (17 December 2026)
+Firebase project roomistry-5b6d3 has Email/Password Authentication, a Standard default Firestore database in Delhi with deny-all client rules, enabled roomistry_messages index and Roomistry Web app. The project ID and Web API key are staged in Sites hosting. Google Cloud IAM returned 403 in the shared browser; user reports creating the dedicated service account, but its IAM role, credentials and live connection have not been verified. Use npm run firebase:check with the owner's private local service-account JSON outside this source tree. It checks auth endpoint, OAuth and Firestore synthetic write/read/delete and can start a loopback-only Firebase preview. Mock tests passed; no live secrets were supplied or stored in this ZIP. No new deployment was performed.
+
+## Tested Firebase Auth + D1 checkpoint (17 December 2026)
+Recommended production mode is now firebase-d1: Firebase email/password authentication and verified email gate with existing D1 data persistence. No service-account key needed. Apply all six ordered D1 migrations, including 0005_account_namespaces.sql. Firebase identities are isolated from legacy profiles by project namespace and opaque hashed ID; old records remain intact. All build/validation, API and migration, onboarding, Firebase Auth UX, Firebase mock Firestore and real local SQLite hybrid contract, verification mock and local checker tests passed. Real Firebase endpoint/login test must follow approved publication; provider credentials and actual media still pending. Full Firestore mode and local checker remain optional; provisioned Firestore unused by the selected mode. Owner explicitly requested code and tests before publication, so the live deployment and GitHub remain unchanged.

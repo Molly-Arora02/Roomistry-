@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roomistry WebRTC QA</title>
+<style>
+body{font:16px system-ui,sans-serif;margin:36px;background:#f7f8f3;color:#153d34;max-width:840px}h1{font-size:30px}button{font:inherit;background:#235647;color:white;border:0;border-radius:10px;padding:12px 18px}button:disabled{opacity:.5}.videos{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}video{display:block;width:100%;background:#173d35;border-radius:12px;aspect-ratio:4/3}li{padding:5px}.result{padding:16px;border-radius:12px;background:#e3eee4;margin:18px 0;font-weight:700}.fail{background:#ffe1df;color:#922}
+</style></head><body>
+<h1>Roomistry WebRTC smoke test</h1>
+<p>Two synthetic accounts, the actual Roomistry call API, generated video and silent audio. No real camera, microphone, credentials or network relay required.</p>
+<button id="run">Run two-peer media test</button><div class="result" id="result" aria-live="polite">Ready</div>
+<ul id="log"></ul>
+<div class="videos"><div><h3>Peer A receives B</h3><video id="a" muted autoplay playsinline></video></div><div><h3>Peer B receives A</h3><video id="b" muted autoplay playsinline></video></div></div>
+<script src="/rtc.js"></script>
+<script>
+const log=document.querySelector('#log'),result=document.querySelector('#result'),delay=ms=>new Promise(r=>setTimeout(r,ms));
+function step(s){const e=document.createElement('li');e.textContent=s;log.appendChild(e);}
+async function req(peer,path,method='GET',body,expected=200){const r=await fetch('/__qa/rtc/'+peer+path,{method,headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(r.status!==expected)throw Error('Unexpected API status '+r.status+': '+(data.error||path));return data;}
+function synthetic(color,audioContext){
+ const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;const ctx=canvas.getContext('2d');let frame=0;
+ const paint=()=>{ctx.fillStyle=color;ctx.fillRect(0,0,320,240);ctx.fillStyle='white';ctx.font='22px sans-serif';ctx.fillText('Synthetic peer '+(++frame),20,125);};
+ paint();const timer=setInterval(paint,65);const stream=canvas.captureStream(15);
+ const destination=audioContext.createMediaStreamDestination(),osc=audioContext.createOscillator(),gain=audioContext.createGain();gain.gain.value=0;osc.connect(gain).connect(destination);osc.start();stream.addTrack(destination.stream.getAudioTracks()[0]);
+ return {stream,stop(){clearInterval(timer);stream.getTracks().forEach(t=>t.stop());osc.stop();}};
+}
+async function hasInbound(pc){
+ const reports=await pc.getStats();let video=false,audio=false;
+ for(const report of reports.values())if(report.type==='inbound-rtp'){const kind=report.kind||report.mediaType;if(kind==='video'&&report.framesDecoded>0)video=true;if(kind==='audio'&&report.packetsReceived>0)audio=true;}
+ return video&&audio;
+}
+document.querySelector('#run').addEventListener('click',async()=>{
+ const button=document.querySelector('#run');button.disabled=true;log.textContent='';result.className='result';result.textContent='Running…';
+ let A,B,pcA,pcB,ctx,callId,users;
+ try {
+  ctx=new AudioContext();await ctx.resume();A=synthetic('#366d58',ctx);B=synthetic('#b66a49',ctx);
+  const init=await fetch('/__qa/rtc/reset',{method:'POST'});if(!init.ok)throw Error('Fixture initialization failed.');users=(await init.json()).users;step('1. Two fictional adult profiles signed in and mutually matched.');
+  const cfg=await req('a','/api/call/ice','POST',{target:users.b});if(cfg.relay)throw Error('QA expected no live relay.');step('2. Authorized ICE configuration returned (no real relay).');
+  pcA=RoomistryRTC.createPeer(A.stream,[],stream=>document.querySelector('#a').srcObject=stream);
+  pcB=RoomistryRTC.createPeer(B.stream,[],stream=>document.querySelector('#b').srcObject=stream);
+  const offer=await RoomistryRTC.offer(pcA),created=await req('a','/api/call','POST',{target:users.b,description:offer,voice:false});callId=created.id;
+  const incoming=await req('b','/api/call?target='+users.a);if(!incoming.call?.incoming||incoming.call.id!==callId)throw Error('No incoming invitation.');step('3. Offer uploaded to actual signaling API; Peer B received the invitation.');
+  await req('a','/api/call','POST',{target:users.b,description:offer,voice:false},409);step('4. Duplicate invitation rejected.');
+  const answer=await RoomistryRTC.answer(pcB,incoming.call.offer);
+  await req('b','/api/call','POST',{target:users.a,id:callId,description:answer});
+  const accepted=await req('a','/api/call?target='+users.b);await RoomistryRTC.acceptAnswer(pcA,accepted.call.answer);step('5. Peer B accepted, answer reached Peer A.');step('ICE network candidates: offer '+(offer.sdp.match(/(?:^|\r?\n)a=candidate:/g)||[]).length+', answer '+(answer.sdp.match(/(?:^|\r?\n)a=candidate:/g)||[]).length+'. No candidate addresses are displayed.');
+  const deadline=Date.now()+25000;
+  let media=false;while(Date.now()<deadline){if(pcA.connectionState==='connected'&&pcB.connectionState==='connected'&&await hasInbound(pcA)&&await hasInbound(pcB)){media=true;break;}await delay(300);}
+  if(!media)throw Error('Both peers did not exchange decoded video and audio packets within 25 seconds. A='+pcA.connectionState+', B='+pcB.connectionState);
+  step('6. Both real browser peer connections connected and exchanged audio packets and decoded video frames.');
+  await req('a','/api/call?target='+users.b+'&id=stale','DELETE');if(!(await req('a','/api/call?target='+users.b)).call)throw Error('Stale hang-up removed active call.');
+  await req('b','/api/call?target='+users.a+'&id='+callId,'DELETE');if((await req('a','/api/call?target='+users.b)).call)throw Error('Call still exists.');step('7. Stale hang-up ignored; correct hang-up removed signaling.');
+  result.textContent='PASS — two-peer WebRTC media and signaling confirmed.';
+ }catch(e){result.textContent='FAIL — '+e.message;result.className='result fail';}
+ finally{if(callId&&users)await req('a','/api/call?target='+users.b+'&id='+callId,'DELETE').catch(()=>{});pcA?.close();pcB?.close();A?.stop();B?.stop();await ctx?.close();button.disabled=false;}
+});
+</script></body></html>

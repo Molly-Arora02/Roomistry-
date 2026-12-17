@@ -1,0 +1,5 @@
+CREATE TABLE turn_grants (
+ user_id TEXT PRIMARY KEY,
+ hour TEXT NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 0
+);
