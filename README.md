@@ -66,7 +66,17 @@ Urban students and young professionals relocating for university or work frequen
 
 ## Application Screenshots
 
-_Screenshots captured during live browser QA verification will be added here prior to final submission._
+| Discover & Compatibility Scoring (Desktop) | Private Messaging (Desktop) |
+| :---: | :---: |
+| ![Discover and Compatibility Scoring](docs/screenshots/discover-desktop.png) | ![Private Messaging](docs/screenshots/messages-desktop.png) |
+
+| Profile & Lifestyle Preferences (Desktop) | Government ID Verification Card (Desktop) |
+| :---: | :---: |
+| ![Profile and Lifestyle Preferences](docs/screenshots/profile-desktop.png) | ![Government ID Verification Card](docs/screenshots/kyc-card-desktop.png) |
+
+| 4-Step Edit Habits Wizard (Desktop) | Mobile Responsive View (390×844) |
+| :---: | :---: |
+| ![Edit Habits Wizard](docs/screenshots/edit-habits-wizard.png) | ![Discover Mobile View](docs/screenshots/discover-mobile.png) |
 
 ---
 
